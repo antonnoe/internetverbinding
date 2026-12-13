@@ -13,12 +13,13 @@ Niet in de repo vastgelegd.
 ## Opbouw
 
 - index.html: de hele tool, met de providerlijsten in het script zelf.
+- api/snelheid.js: serverless functie die per adres de maximale snelheden uit de open data van ARCEP (Ma connexion internet, GeoServer) ophaalt; ARCEP geeft geen CORS, dus de pagina vraagt dit via deze functie.
 - providers_fr.json: providerlijst met naam, snelheid, type, kwaliteit en url. De pagina leest dit bestand niet meer in; een commentaar in index.html zegt dat het bestand weg is en de gegevens handmatig worden opgebouwd.
 - LICENSE.
 
 ## Techniek
 
-Vanilla HTML, CSS en JavaScript, geen package.json, geen vercel.json, geen build.
+Vanilla HTML, CSS en JavaScript, geen package.json, geen vercel.json, geen build. Eén Vercel-functie in api/ (CommonJS, Node-fetch, geen afhankelijkheden).
 
 ## Externe diensten en namen van omgevingsvariabelen
 

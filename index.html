@@ -66,6 +66,14 @@
     .links-list a { display: block; color: #0056b3; text-decoration: none; padding: 5px 0; border-bottom: 1px dotted #eee; }
     .links-list a:hover { text-decoration: underline; color: #003d82; }
 
+    .snelheid { margin-top: 12px; }
+    .snelheid table { width: 100%; border-collapse: collapse; font-size: 15px; }
+    .snelheid th, .snelheid td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
+    .snelheid th { color: #666; font-weight: normal; font-size: 13px; }
+    .snelheid .klein { font-size: 12px; color: #777; margin: 8px 0 0; }
+    .snelheid .geen { background: #fff8e1; border: 1px solid #ffe082; border-radius: 6px; padding: 10px 12px; }
+    .snelheid a { color: #0056b3; }
+    @media (max-width: 480px) { .snelheid table, .snelheid thead, .snelheid tbody, .snelheid tr, .snelheid th, .snelheid td { display: block; } .snelheid thead { display: none; } .snelheid tr { padding: 6px 0; border-bottom: 1px solid #eee; } .snelheid td { border: 0; padding: 1px 8px; } .snelheid td:first-child { font-weight: bold; } }
     footer { margin-top: 60px; text-align: center; font-size: 12px; color: #999; border-top: 1px solid #eee; padding-top: 20px; }
 </style>
 </head>
@@ -73,7 +81,7 @@
 
     <h1>Internetverbinding</h1>
     <h3>Dataverbinding Frankrijk</h3>
-    <p>Vul uw adres in. Wij openen de officiële kaart. Wat u daar ziet, vertalen wij hier naar een duidelijk overzicht.</p>
+    <p>Vul je adres in. We openen de officiële kaart. Wat je daar ziet, vertalen we hier naar een duidelijk overzicht.</p>
 
     <div class="input-container">
         <input id="addressInput" type="text" placeholder="Bijv. 12 Quai de la Somme Amiens" autocomplete="off">
@@ -143,9 +151,41 @@
             }, 300);
         });
 
+        // --- 2b. SNELHEDEN UIT DE OPEN DATA VAN ARCEP (via /api/snelheid) ---
+        const ARCEP_SITE = 'https://maconnexioninternet.arcep.fr/';
+        let snelheden = null;      // belofte met het antwoord voor het gekozen adres
+        let gekozenType = null;
+        function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+        function nl(t) { return esc(t).replace(/ à /g, ' tot ').replace(/ et plus$/, ' of meer').replace(/ et plus/g, ' of meer'); }
+        function haalSnelheden(lat, lon) {
+            snelheden = fetch(`api/snelheid?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`)
+                .then(r => r.json()).catch(() => ({ ok: false, reden: 'bron' }));
+        }
+        const officieel = `<a href="${ARCEP_SITE}" target="_blank" rel="noopener">maconnexioninternet.arcep.fr</a>`;
+        function snelheidHtml(d, code, titel) {
+            if (!d || !d.ok) {
+                return `<div class="geen">De snelheden voor dit adres kunnen we nu niet laten zien. Kijk ze na op de officiële kaart van ARCEP: ${officieel}.</div>`;
+            }
+            const t = d.techs[code];
+            if (!t) {
+                return `<div class="geen">ARCEP vermeldt voor dit adres geen ${esc(titel)}. Controleer het ook op de officiële kaart: ${officieel}.</div>`;
+            }
+            const rijen = t.aanbieders.map(a => `<tr><td>${esc(a.naam)}</td><td>${nl(a.neer)}</td><td>${a.op ? nl(a.op) : ''}</td></tr>`).join('');
+            return `<table><thead><tr><th>Aanbieder</th><th>Downloaden (max.)</th><th>Uploaden (max.)</th></tr></thead><tbody>${rijen}</tbody></table>
+                <p class="klein">Bron: ARCEP, Ma connexion internet, stand ${esc(d.kwartaal)}. Gegevens voor het dichtstbijzijnde pand (${esc(d.adres)}). Het zijn maximale snelheden; wat je echt haalt hangt af van je abonnement. Check het altijd op ${officieel}.</p>`;
+        }
+        function vulSnelheden(code, titel) {
+            const doel = document.getElementById('snelheidBlok');
+            if (!doel) return;
+            if (!snelheden) { doel.innerHTML = snelheidHtml(null, code, titel); return; }
+            doel.innerHTML = '<p class="klein">Snelheden ophalen bij ARCEP…</p>';
+            snelheden.then(d => { if (document.getElementById('snelheidBlok') === doel) doel.innerHTML = snelheidHtml(d, code, titel); });
+        }
+
         // --- 3. RESET FUNCTIE ---
         function resetTool() {
             input.value = '';
+            snelheden = null;
             document.getElementById('results').style.display = 'none';
             document.getElementById('mapInstruction').innerHTML = '';
             document.getElementById('finalAdvice').innerHTML = '';
@@ -162,13 +202,14 @@
             document.getElementById('results').style.display = 'block';
             document.getElementById('finalAdvice').innerHTML = '';
 
+            haalSnelheden(lat, lon);
             const arcepUrl = `https://maconnexioninternet.arcep.fr/?lat=${lat}&lng=${lon}&zoom=20&mode=debit&techno=filaire`;
             
             // HIER STAAT NU ALLES BIJ ELKAAR: Instructie -> Knop -> Vragen
             document.getElementById('mapInstruction').innerHTML = `
                 <div class="map-box">
                     <h3 style="margin-top:0; color:#004085;">Stap 1: Controle</h3>
-                    <p>Klik op de knop. De officiële kaart opent in een nieuw venster.<br>Kijk welk bolletje u ziet.</p>
+                    <p>Klik op de knop. De officiële kaart opent in een nieuw venster.<br>Kijk welk bolletje je ziet.</p>
                     
                     <a href="${arcepUrl}" target="_blank" class="btn-map">📍 Open Kaart</a>
                     
@@ -176,7 +217,7 @@
                         ⚠️ BELANGRIJK:<br>Kom daarna terug in dit tabblad om de gevonden kleurcode aan te vinken!
                     </div>
 
-                    <p style="font-weight:bold; margin-bottom:10px;">Stap 2: Wat zag u op de kaart?</p>
+                    <p style="font-weight:bold; margin-bottom:10px;">Stap 2: Wat zag je op de kaart?</p>
                     <div class="choice-buttons">
                         <button class="btn-choice btn-fibre" onclick="showResult('fibre')">🔵/🟣 Fibre</button>
                         <button class="btn-choice btn-dsl" onclick="showResult('dsl')">🟢 DSL (Koper)</button>
@@ -203,7 +244,11 @@
             if (type === 'fibre') {
                 html += `
                     <div style="padding:15px; background:#e8eaf6; border-radius:8px; color:#283593; margin:20px 0; border:1px solid #c5cae9;">
-                        <strong>✅ Glasvezel Beschikbaar!</strong><br>Hieronder de maximale snelheden op uw adres.
+                        <strong>✅ Glasvezel beschikbaar!</strong><br>Hieronder de maximale snelheden op je adres.
+                    </div>
+                    <div class="tech-card snelheid">
+                        <h3>Snelheden op je adres</h3>
+                        <div id="snelheidBlok"></div>
                     </div>
                     <div class="tech-card">
                         <span class="pill">Aanbevolen</span>
@@ -226,6 +271,7 @@
                         <span class="pill">Standaard</span>
                         <h3>ADSL/VDSL</h3>
                         <p>Via de telefoonlijn. Snelheid afhankelijk van afstand.</p>
+                        <div class="snelheid"><div id="snelheidBlok"></div></div>
                         <div class="links-list">${makeLinks(providers.dsl)}</div>
                     </div>
 
@@ -242,7 +288,7 @@
                 html += `
                     <div style="padding:15px; background:#ffebee; border-radius:8px; color:#c62828; margin:20px 0; border:1px solid #ffcdd2;">
                         <strong>❌ Buitengebied.</strong> Geen vaste lijn gevonden.
-                        <br>U bent aangewezen op Satelliet of 4G.
+                        <br>Je bent aangewezen op satelliet of 4G.
                     </div>
 
                     <div class="tech-card">
@@ -285,6 +331,8 @@
             `;
 
             container.innerHTML = html;
+            if (type === 'fibre') vulSnelheden('FO', 'fibre');
+            else if (type === 'dsl') vulSnelheden('CU', 'ADSL/VDSL');
             container.scrollIntoView({ behavior: 'smooth' });
         }
 
